@@ -147,7 +147,7 @@ For Visium input, `result["metadata"]["input"]` contains the information needed 
 | `coordinate_system`, `coordinate_formula`, `spot_spacing_um` | Description of the array coordinate system used for analysis. |
 | `format`, `files` | Input format and source-file paths. |
 
-### What does one trip look like?
+### What does one gene field look like?
 
 The following excerpt comes from a simulated dataset with 2,400 locations and 800 genes, supplied as an NPZ file with external exposure. Its coordinates are simulated, not Visium array coordinates. The complete record contains **505 locations and 30 genes**. All 30 member BH values pass; the required strict majority is 16. Only the first three location rows and first five gene entries are shown here; numerical values are rounded, and other fields are omitted.
 
