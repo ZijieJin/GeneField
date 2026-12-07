@@ -28,6 +28,74 @@ python -m pip install numpy==2.3.5 scipy==1.17.0 scikit-learn==1.8.0 threadpoolc
 
 Tested with **Python 3.12.12 on macOS (Apple Silicon)**. `h5py` is needed only for H5 input.
 
+## Test the installation
+
+### Test dataset
+
+The repository includes a small simulated Visium dataset in [testdata](testdata) for checking that GeneField is installed correctly and runs. It is not a biological dataset.
+
+```text
+testdata/
+├── outs/
+│   ├── filtered_feature_bc_matrix.h5   # raw counts, 120 genes x 744 spots
+│   └── tissue_positions.csv            # 768 array positions, 744 in tissue
+├── expected_result.json.gz             # GeneField result for this dataset
+├── run_test.py                         # runs GeneField and checks the result
+└── make_testdata.py                    # how the dataset was simulated
+```
+
+The two files in `outs/` follow the Space Ranger formats described under [Input data](#input-data) and total 150 KB. The simulated section is a 24 × 32 block of spots on the Visium hexagonal array with 100 µm spacing (3.15 × 2.0 mm); 24 positions in one corner are marked off tissue. Counts are Poisson with gene-specific baseline levels, about 6 UMIs per gene per spot on average.
+
+- **Gradient genes, `Grad01`–`Grad30`:** expression increases from left to right by 0.12 log units per 100 µm across the left 1.8 mm of the section and is constant further right.
+- **Background genes, `Bkg001`–`Bkg090`:** no spatial pattern.
+
+GeneField should therefore report a region in the left part of the section, a gene group made of `Grad` genes, and a direction field pointing right.
+
+### Run the test
+
+From the repository root, run:
+
+```bash
+python testdata/run_test.py
+```
+
+The script runs GeneField with default settings, writes `testdata/test_result.json.gz`, and checks that a confirmed triplet recovers the simulated gene group. A correct installation ends with:
+
+```text
+Spots: 744; genes: 120
+Candidates: 11; confirmed triplets: 5
+Largest confirmed group made only of planted genes: 30 of 30
+Run time: 10.3 s
+TEST PASSED
+```
+
+The candidate and triplet counts may differ slightly on other platforms or library versions; the final line is the check. The same dataset can be run from the command line with `python GeneField.py --input testdata/outs --output testdata/test_result.json.gz --overwrite`. [testdata/make_testdata.py](testdata/make_testdata.py) records how the dataset was generated.
+
+### Expected result
+
+The result of this run is provided as [testdata/expected_result.json.gz](testdata/expected_result.json.gz) for comparison with your own `testdata/test_result.json.gz`. It contains 11 candidates, of which 5 are confirmed. All confirmed triplets consist only of `Grad` genes cover the left part of the section that carries the simulated gradient, and have direction fields pointing right:
+
+| Triplet `id` | Spots in R | Genes in G | Simulated gradient genes | Member genes passing BH | `q_group_BH` | `group_field_cosine` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `5ed9a73374d46fd8` | 437 | 30 | 30 | 30 | 2.2e-12 | 0.951 |
+| `23a08ac39784b648` | 422 | 14 | 14 | 14 | 2.2e-12 | 0.951 |
+| `836493b96ea51519` | 415 | 14 | 14 | 14 | 2.2e-12 | 0.937 |
+| `97105f2feaf6563f` | 402 | 11 | 11 | 11 | 2.2e-12 | 0.951 |
+| `99b1062a5d855d71` | 350 | 6 | 6 | 6 | 2.2e-12 | 0.940 |
+
+The first triplet recovers the complete simulated group; the other four are subsets of it over overlapping regions. The six unconfirmed candidates contain only background genes and fail the group test or the member-majority condition. The file can be read with the code under [Read and select confirmed triplets](#read-and-select-confirmed-triplets).
+
+### Run time
+
+Times were measured on an Apple M1 Max laptop (32 GB memory) with default settings and one thread (`threads=1`), including data loading and writing the result.
+
+| Dataset | Spots | Genes | Run time | Peak memory |
+| --- | --- | --- | --- | --- |
+| Test dataset (`testdata/outs`) | 744 | 120 | about 10 s | 0.25 GB |
+| Human liver cancer Visium section (GSE238264, HCC1R) | 3,006 | 36,601 | about 6 min | 10 GB |
+
+Across seven Visium sections from GSE238264 (1,320–3,006 spots, 36,601 genes each), the analysis took about 1 to 8 minutes per section. Run time depends on the number of candidates found as well as on the number of spots and genes, so sections of similar size can differ.
+
 ## Input data
 
 Use the `outs/` directory from one Space Ranger sample. It should contain a filtered feature-barcode matrix and its tissue positions:
@@ -147,7 +215,7 @@ For Visium input, `result["metadata"]["input"]` contains the information needed 
 | `coordinate_system`, `coordinate_formula`, `spot_spacing_um` | Description of the array coordinate system used for analysis. |
 | `format`, `files` | Input format and source-file paths. |
 
-### What does one gene field look like?
+### What does one trip look like?
 
 The following excerpt comes from a simulated dataset with 2,400 locations and 800 genes, supplied as an NPZ file with external exposure. Its coordinates are simulated, not Visium array coordinates. The complete record contains **505 locations and 30 genes**. All 30 member BH values pass; the required strict majority is 16. Only the first three location rows and first five gene entries are shown here; numerical values are rounded, and other fields are omitted.
 
